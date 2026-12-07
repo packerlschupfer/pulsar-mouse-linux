@@ -24,7 +24,7 @@
 
 python3Packages.buildPythonApplication {
   pname = "pulsar-mouse-linux";
-  version = "0.1.34";
+  version = "0.1.35";
   pyproject = true;
 
   inherit src;
