@@ -121,6 +121,25 @@ class Device:
         return (0x01, 0x01, 0x00)
 
 
+class RefusingColours(Device):
+    """An X3: the colour of a stage the profile does not have is refused.
+
+    @beansnr1ce's, firmware 00.00.10.16 on its cable - `get_stage_color(2,
+    1)` on a one-stage profile raises OSError('Bad response direction byte:
+    0x03 (after 8 polls)') every time (#47).
+    """
+
+    def __init__(self, stages):
+        super().__init__(stages)
+        self.asked = []
+
+    def get_stage_color(self, stage, profile):
+        self.asked.append(stage)
+        if stage > len(self.stages):
+            raise OSError('Bad response direction byte: 0x03 (after 8 polls)')
+        return (0, 0, 0)
+
+
 def reload_pass(w, stages):
     """One real read pass, returning what it handed _populate_profile()."""
     w._device = Device(stages)
@@ -133,6 +152,96 @@ def reload_pass(w, stages):
         if fn == w._populate_profile:
             return args
     raise AssertionError(f'no populate call: {handed}')
+
+
+def refusing_pass(w, stages):
+    """One read pass against a mouse that refuses unused stages' colours."""
+    device = RefusingColours(stages)
+    w._device = device
+    w._read_lost = False
+    handed = []
+    fake = types.SimpleNamespace(idle_add=lambda fn, *a: handed.append((fn, a)))
+    with patch.object(gui, 'GLib', fake):
+        w._do_reload_profile_inner()
+    for fn, args in handed:
+        if fn == w._populate_profile:
+            return device, args
+    raise AssertionError(f'no populate call: {handed}')
+
+
+@unittest.skipIf(MainWindow is None, 'needs GTK 4 and libadwaita')
+class RefusedColourTests(unittest.TestCase):
+    """A colour the mouse refuses for a stage it does not have is not a
+    lost read: Apply never writes it (#47)."""
+
+    def page(self):
+        w = MainWindow.__new__(MainWindow)
+        w._caps = Device.capabilities
+        w._profile = 1
+        w._populate_profile = lambda *a: None
+        return w
+
+    def test_a_one_stage_profile_still_counts_as_read(self):
+        # The bug: five refused colours held the banner up for ever and
+        # kept Apply disabled on a wired, awake mouse.
+        w = self.page()
+        device, args = refusing_pass(w, [800])
+        self.assertTrue(args[7], 'the page was counted as unread')
+        self.assertEqual(args[4]['count'], 1)
+
+    def test_the_refused_stages_are_still_asked(self):
+        # Not skipped: the stage count is editable here, and a colour
+        # button that was never read would hold its construction default
+        # for the next Apply.
+        w = self.page()
+        device, _args = refusing_pass(w, [800])
+        self.assertEqual(device.asked,
+                         list(range(1, Device.capabilities.max_dpi_stages + 1)))
+
+    def test_a_colour_inside_the_stage_count_still_counts(self):
+        # The fix must not excuse every colour - one the mouse owes and
+        # does not give is still a lost read.
+        w = self.page()
+
+        class OwesOne(RefusingColours):
+            def get_stage_color(self, stage, profile):
+                self.asked.append(stage)
+                raise OSError('nope')
+
+        device = OwesOne([800, 1600])
+        w._device = device
+        w._read_lost = False
+        handed = []
+        fake = types.SimpleNamespace(
+            idle_add=lambda fn, *a: handed.append((fn, a)))
+        with patch.object(gui, 'GLib', fake):
+            w._do_reload_profile_inner()
+        args = next(a for fn, a in handed if fn == w._populate_profile)
+        self.assertFalse(args[7], 'a colour the stage count covers was lost')
+
+    def test_every_stage_counts_when_the_count_is_unknown(self):
+        # dpi_info is None when that read itself failed, so there is no
+        # count to go on - the page is already lost, and this must not
+        # quietly become the path that excuses colours.
+        w = self.page()
+
+        class NoStages(RefusingColours):
+            def get_dpi_stages(self, _profile):
+                raise OSError('asleep')
+
+        device = NoStages([800])
+        w._device = device
+        w._read_lost = False
+        handed = []
+        fake = types.SimpleNamespace(
+            idle_add=lambda fn, *a: handed.append((fn, a)))
+        with patch.object(gui, 'GLib', fake):
+            w._do_reload_profile_inner()
+        args = next(a for fn, a in handed if fn == w._populate_profile)
+        self.assertIsNone(args[4])
+        self.assertFalse(args[7])
+        self.assertEqual(device.asked,
+                         list(range(1, Device.capabilities.max_dpi_stages + 1)))
 
 
 @unittest.skipIf(MainWindow is None, 'needs GTK 4 and libadwaita')

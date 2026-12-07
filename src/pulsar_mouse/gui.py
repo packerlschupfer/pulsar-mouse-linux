@@ -3783,8 +3783,41 @@ X-GNOME-Autostart-enabled=true
                 unnameable.append('DPI stage')
             colors = None
             if caps.has_stage_colors:
-                colors = [self._read_field(device.get_stage_color, i, p)
-                         for i in range(1, caps.max_dpi_stages + 1)]
+                # A stage's colour is only a field Apply writes while that
+                # stage exists: _do_apply() writes colors[:num_stages].  The
+                # X3 refuses the colour of a stage its profile does not
+                # have, so on a one-stage profile stages 2..6 raise on every
+                # pass - which counted as five lost reads, held the banner
+                # up for good and left Apply disabled on a mouse that was
+                # wired, awake and answering everything else.  @beansnr1ce
+                # measured 20 of them in 7 s as reload_if_unread() kept
+                # retrying (#47); the CLI reads cleanly because
+                # print_profile() only asks for the stages in info['stages'].
+                #
+                # Not every Fusion2 mouse does this.  The maintainer's X2A
+                # was put on a one-stage profile and answered all six
+                # colours, so the read pass came back complete with this
+                # change and without it - i.e. this is a no-op where the
+                # mouse answers, measured rather than assumed, and the
+                # profile was restored byte for byte afterwards.
+                #
+                # Still *read*, not skipped: the stage count in this window
+                # is editable, and a colour button for a stage that was
+                # never read would hold its construction default for the
+                # Apply that follows - the v0.1.21 rule this whole pass
+                # exists to keep.
+                #
+                # .get(), not ['count']: the key is in PulsarDevice's
+                # documented contract and all four drivers here return it,
+                # but an out-of-tree plugin driver (drivers/__init__.py
+                # loads them by entry point) that omitted it would turn this
+                # into a read error for the whole page rather than one
+                # field.  A count nobody gave is treated as "cannot tell",
+                # which is the behaviour this had before.
+                count = dpi_info.get('count') if dpi_info is not None else None
+                colors = [self._read_field(device.get_stage_color, i, p,
+                                           applied=count is None or i <= count)
+                          for i in range(1, caps.max_dpi_stages + 1)]
             buttons = {bid: self._read_field(device.get_button, bid, p,
                                              applied=False)
                        for bid in caps.buttons.values()}
@@ -4025,8 +4058,15 @@ X-GNOME-Autostart-enabled=true
                                  'may be asleep; wake it and this will fill '
                                  'itself')
             else:
+                # "wake it" is not asserted here: this branch is reached on
+                # a wired mouse too, and @beansnr1ce went looking for a
+                # sleep problem on an X3 on its cable that was awake and
+                # answering (#47).  Sleep is offered as a cause rather than
+                # named as the cause; the retry promise stays, because this
+                # is the page reload_if_unread() does keep trying.
                 self._show_error('Some settings could not be read from the '
-                                 'mouse — wake it and this will fill itself')
+                                 'mouse — this keeps trying; wake it if it '
+                                 'is asleep')
         if dpi_info is not None:
             stages = dpi_info['stages']
             num    = dpi_info['count']
