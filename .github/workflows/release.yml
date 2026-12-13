@@ -178,12 +178,24 @@ jobs:
           BuildRequires:  python3-devel
           Requires:       python3, python3-pyusb, python3-gobject, gtk4, libadwaita
 
-          # Every .rpm up to 0.1.10 shipped the Python package in /pulsar_mouse
-          # at the filesystem root, because this macro expanded to nothing and
-          # nobody noticed - the entry points could not import the package they
-          # were installed alongside.  Define it ourselves if the build root
-          # hasn't.
-          %{!?python3_sitelib: %global python3_sitelib %(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')}
+          # NOT %{python3_sitelib}.  That expands at *build* time to the
+          # builder's own Python - /usr/lib/python3.14/site-packages in this
+          # container - and this package is noarch, so one file is shipped to
+          # every RPM distro.  Anything not on 3.14 then has a package whose
+          # files are nowhere its interpreter looks: @leofleeo got
+          # "ModuleNotFoundError: No module named 'pulsar_mouse'" on openSUSE
+          # Tumbleweed from 0.1.35 (#48), and installing that same .rpm on
+          # Fedora 41 (Python 3.13) reproduces it exactly.
+          #
+          # A fixed directory instead, with the entry points below putting it
+          # on sys.path themselves.  The .deb never had this because Debian's
+          # /usr/lib/python3/dist-packages carries no version.
+          #
+          # (Every .rpm up to 0.1.10 shipped the package at the filesystem
+          # root, because the sitelib macro expanded to nothing and nobody
+          # noticed.  Same class of bug, which is why the layout is asserted
+          # at the end of this job rather than trusted.)
+          %global pmlibdir /usr/lib/%{name}
 
           %description
           Plugin-based tool providing CLI and GTK4/libadwaita GUI for
@@ -191,7 +203,7 @@ jobs:
           via device-specific protocol drivers.
 
           %install
-          SITE=%{buildroot}%{python3_sitelib}/pulsar_mouse
+          SITE=%{buildroot}%{pmlibdir}/pulsar_mouse
           install -d \${SITE}/drivers
           for f in ${SRC}/src/pulsar_mouse/*.py; do
             install -m 644 "\$f" \${SITE}/
@@ -201,9 +213,9 @@ jobs:
           done
 
           install -d %{buildroot}/usr/bin
-          printf '#!/usr/bin/env python3\nfrom pulsar_mouse.cli import main\nmain()\n' > %{buildroot}/usr/bin/pulsar-mouse
+          printf '#!/usr/bin/env python3\nimport sys\nsys.path.insert(0, "%{pmlibdir}")\nfrom pulsar_mouse.cli import main\nmain()\n' > %{buildroot}/usr/bin/pulsar-mouse
           chmod 755 %{buildroot}/usr/bin/pulsar-mouse
-          printf '#!/usr/bin/env python3\nfrom pulsar_mouse.gui import main\nmain()\n' > %{buildroot}/usr/bin/pulsar-mouse-gui
+          printf '#!/usr/bin/env python3\nimport sys\nsys.path.insert(0, "%{pmlibdir}")\nfrom pulsar_mouse.gui import main\nmain()\n' > %{buildroot}/usr/bin/pulsar-mouse-gui
           chmod 755 %{buildroot}/usr/bin/pulsar-mouse-gui
 
           install -d %{buildroot}/etc/udev/rules.d
@@ -218,7 +230,7 @@ jobs:
           %files
           /usr/bin/pulsar-mouse
           /usr/bin/pulsar-mouse-gui
-          %{python3_sitelib}/pulsar_mouse/
+          %{pmlibdir}/
           /etc/udev/rules.d/50-pulsar-mouse.rules
           /usr/share/applications/pulsar-mouse.desktop
           /usr/share/icons/hicolor/scalable/apps/pulsar-mouse.svg
@@ -237,8 +249,15 @@ jobs:
           RPM_FILE=$(ls *.rpm)
           rpm -qlp "$RPM_FILE" > /tmp/rpm-files.txt
           cat /tmp/rpm-files.txt
-          grep -qE '/(site|dist)-packages/pulsar_mouse/__init__\.py$' /tmp/rpm-files.txt \
-            || { echo "FAIL: pulsar_mouse is not in site-packages"; exit 1; }
+          grep -q "^/usr/lib/${PKG}/pulsar_mouse/__init__\.py$" /tmp/rpm-files.txt \
+            || { echo "FAIL: pulsar_mouse is not in /usr/lib/${PKG}"; exit 1; }
+          # The one the old guard could not catch, because it asserted the
+          # shape of the *previous* bug: a noarch package must carry no
+          # Python-version-specific path at all (#48).
+          if grep -qE '/python3\.[0-9]+/' /tmp/rpm-files.txt; then
+            echo "FAIL: noarch package contains a Python-version path"
+            exit 1
+          fi
           grep -q '^/usr/bin/pulsar-mouse$' /tmp/rpm-files.txt \
             || { echo "FAIL: /usr/bin/pulsar-mouse missing"; exit 1; }
           grep -q '/usr/local/' /tmp/rpm-files.txt \
