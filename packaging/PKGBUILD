@@ -5,7 +5,7 @@
 # packaging/README.md for what to do on a release.
 
 pkgname=pulsar-mouse-linux
-pkgver=0.1.35
+pkgver=0.1.36
 pkgrel=1
 pkgdesc="Configure Pulsar gaming mice — CLI and GTK4/libadwaita GUI"
 arch=('any')
@@ -25,7 +25,7 @@ provides=("${pkgname}")
 conflicts=("${pkgname}-git" 'pulsar-x2a-linux')
 replaces=('pulsar-x2a-linux')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('e6467f3fcf023c8a93cbe571f99e92128cd9c4568284153bc62e3d5f38eb9199')
+sha256sums=('18e5c0a9bb511736830760c347a7505ddbf49c7f21f295a84f3ddf4cc1076264')
 
 build() {
   cd "${srcdir}/${pkgname}-${pkgver}"
