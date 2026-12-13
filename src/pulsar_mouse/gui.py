@@ -44,8 +44,19 @@ except ValueError as missing:
         "gir1.2-adw-1 gir1.2-dbusmenu-glib-0.4\n"
         "  Arch           sudo pacman -S python-gobject gtk4 libadwaita "
         "libdbusmenu-glib\n"
+        # libdbusmenu, not libdbusmenu-glib: that is the Debian/Arch name and
+        # dnf answers "No match for argument" for it.  Checked on fedora:44 -
+        # /usr/lib64/girepository-1.0/Dbusmenu-0.4.typelib comes from
+        # libdbusmenu there (#49).
         "  Fedora         sudo dnf install python3-gobject gtk4 libadwaita "
-        "libdbusmenu-glib\n\n"
+        "libdbusmenu\n"
+        # openSUSE splits every typelib into its own package, which is the
+        # whole of #49: libadwaita and gtk4 can be installed and the GUI
+        # still cannot find them.  python3-gobject is not a package name
+        # there either, but zypper resolves it by capability.
+        "  openSUSE       sudo zypper install python3-gobject "
+        "typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 "
+        "typelib-1_0-Dbusmenu-0_4\n\n"
         "The CLI needs none of them: run pulsar-mouse, or the AppImage with "
         "--cli."
     ) from missing

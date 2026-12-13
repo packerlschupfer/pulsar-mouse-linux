@@ -181,11 +181,54 @@ jobs:
           # Tumbleweed (#48): python3-pyusb is not a package there at all,
           # and zypper resolves it to python313-pyusb - the one matching
           # /usr/bin/python3 - while libadwaita resolves to libadwaita-1-0.
-          # The whole .rpm installs and runs there with dependencies
-          # resolved, so leave these names alone without checking again.
-          Requires:       python3, python3-pyusb, python3-gobject, gtk4, libadwaita
+          Requires:       python3, python3-pyusb, python3-gobject
 
-          # NOT %{python3_sitelib}.  That expands at *build* time to the
+          # The GUI binds to these through GObject introspection, which needs
+          # the *typelib* and not only the shared library.  Fedora ships each
+          # typelib inside the library package, so gtk4/libadwaita/libdbusmenu
+          # were enough there; openSUSE splits every one into its own package,
+          # so @leofleeo could install the libraries and still get "Namespace
+          # Dbusmenu not available" (#49).
+          #
+          # gtk4 and libadwaita resolve on both (checked: zypper takes them
+          # by capability to libgtk-4-1 and libadwaita-1-0), and on Fedora
+          # they carry their own typelibs.  So they can be required outright.
+          Requires:       gtk4, libadwaita
+
+          # The typelibs themselves, as Recommends, because the two distros
+          # cannot express this the same way and an unsatisfiable Recommends
+          # is ignored rather than fatal.  openSUSE provides
+          # typelib(Gtk) = 4.0 and splits each one into its own package;
+          # Fedora provides no typelib() capability at all and ships the
+          # Dbusmenu one inside libdbusmenu, which openSUSE has no package
+          # called.  Each line is therefore live on exactly one of them.
+          #
+          # What this buys, measured in containers, is Fedora and not
+          # openSUSE: dnf acts on Recommends, so libdbusmenu arrives and all
+          # three namespaces import.  **zypper records these and does not act
+          # on them** - not on install, not on install-new-recommends - even
+          # though `zypper install "typelib(Gtk) = 4.0"` resolves and installs
+          # typelib-1_0-Gtk-4_0 when asked directly.  So an openSUSE user
+          # still runs one command for the GUI, and gui.py's import error now
+          # names it.
+          #
+          # Three shapes were tried before settling here, and the two that
+          # look better are both worse:
+          #   Requires: typelib(Gtk) = 4.0 - Fedora cannot install the package
+          #     at all; it advertises no typelib() capability anywhere.
+          #   (typelib(Gtk) = 4.0 or gtk4) - zypper satisfies the gtk4 branch
+          #     and never pulls the typelib, so the GUI still says "Namespace
+          #     Gtk not available" while the dependencies look met.
+          #   (typelib(Gtk) = 4.0 or /usr/lib64/girepository-1.0/...) - dnf
+          #     refuses to install: its solver does not use file dependencies
+          #     outside a few indexed directories, though `dnf repoquery
+          #     --whatprovides` on that same path answers gtk4.
+          Recommends:     typelib(Gtk) = 4.0
+          Recommends:     typelib(Adw) = 1
+          Recommends:     typelib(Dbusmenu) = 0.4
+          Recommends:     libdbusmenu
+
+          # NOT %%{python3_sitelib}.  That expands at *build* time to the
           # builder's own Python - /usr/lib/python3.14/site-packages in this
           # container - and this package is noarch, so one file is shipped to
           # every RPM distro.  Anything not on 3.14 then has a package whose
