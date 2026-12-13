@@ -176,6 +176,13 @@ jobs:
           License:        MIT
           BuildArch:      noarch
           BuildRequires:  python3-devel
+          # These are Fedora's names, and they resolve elsewhere by
+          # capability rather than by package name.  Checked on openSUSE
+          # Tumbleweed (#48): python3-pyusb is not a package there at all,
+          # and zypper resolves it to python313-pyusb - the one matching
+          # /usr/bin/python3 - while libadwaita resolves to libadwaita-1-0.
+          # The whole .rpm installs and runs there with dependencies
+          # resolved, so leave these names alone without checking again.
           Requires:       python3, python3-pyusb, python3-gobject, gtk4, libadwaita
 
           # NOT %{python3_sitelib}.  That expands at *build* time to the
