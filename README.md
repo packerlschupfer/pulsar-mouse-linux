@@ -437,7 +437,7 @@ One line each; the detail behind them is in the commits, the issues those
 link, and the code comments next to whatever each finding explains.
 
 - [@packerlschupfer](https://github.com/packerlschupfer) — Original creator and maintainer of pulsar-mouse-linux
-- [@harveywuk](https://github.com/harveywuk) — Feinmann 8K/FO1 driver, multi-profile support, button remapping, desktop pointer-settings integration, Nix flake, GUI redesign, protocol reliability fixes (stale-reply guard, LED read-modify-write, RF settle timing)
+- [@harveywuk](https://github.com/harveywuk) — Feinmann 8K/FO1 driver, multi-profile support, button remapping, desktop pointer-settings integration, Nix flake, GUI redesign, protocol reliability fixes (stale-reply guard, LED read-modify-write, RF settle timing), and the Feinmann 8K open that claimed its interface twice and failed every CLI command
 - [@variasjon](https://github.com/variasjon) — Xlite v4 wireless dongle driver, and the readings on both its connections that gave that mouse its lift-off encoding, its third lift-off setting, its sixth profile and its real DPI range
 - [@f-o-o-g-s](https://github.com/f-o-o-g-s) — Pulsar X3 and 1K dongle support, Fusion2 captures and protocol decoding, the dongle's lost-request recovery, write pacing and DPI range, the GUI's event listeners and read-reliability fixes, the profile-change and button-mask reports, the media usages measured past the eight this app named, the screenshot set, and a great deal of hardware testing
 - [@mwsmws22](https://github.com/mwsmws22) — Nordic keyboard shortcut fix (shortcut-table writes, Xlite V3 button mapping)
