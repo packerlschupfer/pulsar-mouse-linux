@@ -207,8 +207,8 @@ jobs:
           # openSUSE: dnf acts on Recommends, so libdbusmenu arrives and all
           # three namespaces import.  **zypper records these and does not act
           # on them** - not on install, not on install-new-recommends - even
-          # though `zypper install "typelib(Gtk) = 4.0"` resolves and installs
-          # typelib-1_0-Gtk-4_0 when asked directly.  So an openSUSE user
+          # though asking zypper for typelib(Gtk) = 4.0 directly resolves and
+          # installs typelib-1_0-Gtk-4_0.  So an openSUSE user
           # still runs one command for the GUI, and gui.py's import error now
           # names it.
           #
@@ -221,8 +221,14 @@ jobs:
           #     Gtk not available" while the dependencies look met.
           #   (typelib(Gtk) = 4.0 or /usr/lib64/girepository-1.0/...) - dnf
           #     refuses to install: its solver does not use file dependencies
-          #     outside a few indexed directories, though `dnf repoquery
-          #     --whatprovides` on that same path answers gtk4.
+          #     outside a few indexed directories, though dnf repoquery
+          #     --whatprovides on that same path answers gtk4.
+          #
+          # No backticks anywhere in this spec: it is built by an unquoted
+          # heredoc, so a comment is not inert.  The two above were executed
+          # at build time and their output pasted into the spec, which is how
+          # v0.1.37's first attempt died on "Unknown tag:
+          # 0ad-data-0:0.28.0-2.fc44.noarch".
           Recommends:     typelib(Gtk) = 4.0
           Recommends:     typelib(Adw) = 1
           Recommends:     typelib(Dbusmenu) = 0.4
