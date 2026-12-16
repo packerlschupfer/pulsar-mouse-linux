@@ -194,6 +194,8 @@ class PulsarFeinmann8K(PulsarDevice):
     # ── Connection lifecycle ────────────────────────────────────────────────
 
     def open(self) -> None:
+        if self._dev is not None:
+            return      # already open; claiming the interface twice is EBUSY
         caps = self.capabilities
         vid, pid = caps.vid_pid_pairs[0]
         dev = usb.core.find(idVendor=vid, idProduct=pid)
