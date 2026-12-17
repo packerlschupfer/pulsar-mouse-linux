@@ -275,6 +275,55 @@ sudo pulsar-mouse --profile 2 --import profile1.json
 pulsar-mouse --battery-json
 ```
 
+## Switch profile automatically when the mouse connects
+
+If you move one mouse between computers — or use a monitor as a USB hub and
+switch its input — each machine can put the mouse on its own profile as soon
+as it appears. No GUI needed; this works with the app closed.
+
+Three files, with `2` being the profile that machine should use:
+
+`/etc/udev/rules.d/60-pulsar-profile.rules`
+```
+ACTION=="add", SUBSYSTEM=="usb", ATTRS{idVendor}=="3710", ATTRS{idProduct}=="5406", TAG+="systemd", ENV{SYSTEMD_WANTS}="pulsar-profile@2.service"
+```
+
+`/etc/systemd/system/pulsar-profile@.service`
+```
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/pulsar-profile %i 180
+```
+
+`/usr/local/bin/pulsar-profile` (make it executable)
+```sh
+#!/bin/sh
+PROFILE="$1"; DEADLINE=$(( $(date +%s) + ${2:-180} ))
+while :; do
+    pulsar-mouse --active-profile "$PROFILE" >/dev/null 2>&1 && exit 0
+    [ "$(date +%s)" -ge "$DEADLINE" ] && exit 1
+    sleep 5
+done
+```
+
+Then `sudo udevadm control --reload-rules`.
+
+Three things that matter, in case you adapt it:
+
+- **Use your own VID:PID.** `3710:5406` above is the X2 CrazyLight's dongle;
+  `lsusb` or the [Supported Mice](#supported-mice) table has yours. For a
+  wired mouse, match the cabled PID instead.
+- **Match `SUBSYSTEM=="usb"` only.** These mice also appear as several
+  `hidraw` nodes, so matching those too fires the switch three or four times
+  per plug.
+- **It retries rather than firing once.** A wireless mouse is often still
+  asleep when its dongle enumerates, and `pulsar-mouse` exits non-zero until
+  it can reach the mouse. The loop keeps trying for three minutes, so the
+  switch lands as soon as you move the mouse.
+
+Suggested and tested by meniscus-, who switches machines through a monitor's
+USB hub.
+
 ## Noctalia Plugin
 
 There's a [Noctalia](https://github.com/noctalia-dev/noctalia) shell plugin backed by this CLI — a bar widget, a desktop/lock-screen widget showing battery percentage and charging status, and a quick-controls panel (DPI, polling rate, debounce, angle snap/ripple/motion sync, lift-off distance, LED, and on wireless mice power management, plus a profile switcher on multi-profile mice). Works with just the `pulsar-mouse` CLI installed; more efficient if `pulsar-mouse-gui` is also running, since the widgets read its periodic reading instead of polling the mouse themselves.
@@ -454,7 +503,7 @@ link, and the code comments next to whatever each finding explains.
 - [@beansnr1ce](https://github.com/beansnr1ce) — Found why an X3 profile with one DPI stage never finished reading in the GUI: the colours it refuses for the stages it does not have were counted as lost reads, which kept the banner up and Apply disabled; diagnosed on his own hardware, with the fix and the banner wording
 - [@leofleeo](https://github.com/leofleeo) — Found that the .rpm installed its own library where only the build machine's Python would look for it, so the app could not import itself on any distribution not running that version
 - [@keasbeexd](https://github.com/keasbeexd) — The battery percentage drawn as the tray icon, as StatusNotifierItem pixmaps with colours that follow the theme and the low-battery threshold
-- meniscus- — Found that a wheel turn over a GUI slider silently changed the setting, on an X2 CrazyLight
+- meniscus- — Found that a wheel turn over a GUI slider silently changed the setting, on an X2 CrazyLight; and the idea and testing behind switching profile automatically when the mouse connects
 - [andrewrabert](https://github.com/andrewrabert) — [python-pulsar-mouse-tool](https://github.com/andrewrabert/python-pulsar-mouse-tool), reference implementation for the Nordic wireless protocol
 
 ## Related Projects
