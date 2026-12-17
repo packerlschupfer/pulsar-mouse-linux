@@ -460,7 +460,21 @@ class PulsarNordic(PulsarDevice):
         # and the protocol is too; the Xlite V3 is named here so its owners
         # aren't told they have an X2A (#30).
         name='Pulsar X2A Wireless / Xlite V3',
-        # F509 is the 4K receiver: refine_capabilities() adds its rates.
+        # F509 is the 4K receiver, and was claimed before anyone had one.
+        # It sat in Fusion's own Cfg.ini beside the other two and had never
+        # been seen on a bus here (@f-o-o-g-s, #30); claiming it anyway beat
+        # telling its owner no supported mouse was plugged in, because the
+        # identity read says which model it is whatever the PID, and the
+        # comment here predicted the cost: "if it turns out to be the 4K
+        # link its owner will find polling rates missing from the list
+        # rather than anything written wrong".
+        #
+        # That is exactly how it played out.  @keasbeexd has one, and
+        # measured it on an X2H Mini Wireless by counting reports: 3780 per
+        # second on the 4000 setting, 2000 on 2000, 1000 on 1000 (#51).  So
+        # the rates are real rather than inferred from the encoding table,
+        # which already carried 0x10 and 0x20 from the CrazyLight.  The link
+        # decides them, not the mouse - see _link_rates().
         vid_pid_pairs=[(0x3554, 0xF507), (0x3554, 0xF508), (0x3554, 0xF509)],
         interface_num=1,
         report_size=17,
