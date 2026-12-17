@@ -220,6 +220,7 @@ GTK4 + libadwaita settings window with integrated system tray:
 - **X** hides the window (tray stays alive), **Quit** from tray menu exits
 - "Start on Login" toggle on the Tools page for autostart
 - "Start in Tray", under Start on Login on the Tools page, leaves the window closed at login. The tray icon or a later launch still opens it. If nothing is hosting a tray, the window opens after a short wait
+- "Battery Percentage in Tray", on the Tools page, draws the level as the tray icon: red at or below the low-battery threshold, green while charging, in colors that follow the light or dark theme. Off by default
 - Input test dialog with mouse diagram and event log
 - Battery level and charging state (on supported wireless mice) shown on the Home page and as a tray icon overlay - polled every 60s, so plugging/unplugging the charging cable can take up to a minute to be reflected. This is deliberate, not a bug: polling more often would mean more frequent USB interface claims and a higher chance of interfering with the mouse's own wireless power-saving sleep.
 - Desktop mouse settings (GNOME acceleration profile, pointer speed)

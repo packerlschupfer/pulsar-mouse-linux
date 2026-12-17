@@ -1,11 +1,12 @@
 """
 Host-side settings for the GUI.
 
-Four keys, in ~/.config/pulsar-mouse/config.json. Start on Login itself is
+Five keys, in ~/.config/pulsar-mouse/config.json. Start on Login itself is
 still the desktop file under ~/.config/autostart. start_in_tray only decides
 whether that file's Exec line passes --start-in-tray.
 
-The low-battery warning reads the other three. Everything ships off, so a
+tray_percent draws the battery level as the tray icon.  The other three are
+the low-battery warning's. Everything ships off, so a
 missing file and a broken one mean the same thing.
 """
 
@@ -25,13 +26,14 @@ DEFAULTS = {
     'low_battery_percent': 20,
     'low_battery_resident': False,
     'start_in_tray': False,
+    'tray_percent': False,
 }
 
 _KEYS = tuple(DEFAULTS)
 
 
 def load(path=None):
-    """The four keys, with defaults for anything missing or unreadable."""
+    """The five keys, with defaults for anything missing or unreadable."""
     raw = _read(path or CONFIG_PATH)
     return {key: _coerce(key, raw.get(key, DEFAULTS[key])) for key in _KEYS}
 

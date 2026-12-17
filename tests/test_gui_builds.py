@@ -35,7 +35,8 @@ from pulsar_mouse.drivers.x2a import PulsarX2A
 TOOLS_ROWS = ['Test Input', 'Export Profile to JSON',
               'Import Profile from JSON',
               'Low Battery Warning', 'Threshold',
-              'Keep the warning until I dismiss it']
+              'Keep the warning until I dismiss it',
+              'Battery Percentage in Tray']
 
 
 class StubX2A(PulsarX2A):
@@ -114,6 +115,16 @@ class WindowBuildTests(unittest.TestCase):
             'low_battery_percent': 35,
             'low_battery_resident': True,
         })
+
+    def test_the_tray_percent_row_writes_the_config(self):
+        from pulsar_mouse import config
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'config.json')
+            with patch.object(config, 'CONFIG_PATH', path):
+                win = self.build()
+                self.assertFalse(os.path.exists(path))
+                win._tray_percent_row.set_active(True)
+                self.assertTrue(config.load(path)['tray_percent'])
 
     def test_start_in_tray_follows_the_config_into_the_login_file(self):
         # The flag is read back from the config when the desktop file is
