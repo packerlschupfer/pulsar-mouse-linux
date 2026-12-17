@@ -1538,6 +1538,19 @@ class PulsarMouseApp(Adw.Application):
             return
         self._sni.set_title(self._device.capabilities.name)
 
+    def _sync_tray_menu(self):
+        """Rebuild the tray menu if opening the mouse changed its rates.
+
+        The menu is built before the mouse has been asked anything, and a
+        4K receiver only offers 2000 and 4000 Hz once it has been.
+        """
+        if self._menu_server is None or self._device is None:
+            return
+        if list(self._poll_items) == self._device.capabilities.polling_rates:
+            return
+        self._menu_server.set_root(self._build_tray_menu(self._device))
+        self._read_initial_state()
+
     def _capabilities_renamed(self) -> bool:
         """The tray learned which mouse this is; an open window must too.
 
@@ -1549,6 +1562,7 @@ class PulsarMouseApp(Adw.Application):
         already the current ones, so both paths may fire for one rename.
         """
         self._sync_tray_title()
+        self._sync_tray_menu()
         if self.get_windows() and self._win is not None:
             self._win._capabilities_changed()
         return False
@@ -3557,6 +3571,12 @@ X-GNOME-Autostart-enabled=true
             s['colors'] = colors
         self._run_bg(lambda: self._do_apply(s))
 
+    def _sync_tray_menu(self) -> bool:
+        app = self.get_application()
+        if app is not None:
+            app._sync_tray_menu()
+        return False
+
     # ── USB workers (run in background threads) ──────────────────────────
 
     def _open_dev(self) -> bool:
@@ -3573,6 +3593,7 @@ X-GNOME-Autostart-enabled=true
             try:
                 if device.refine_capabilities():
                     GLib.idle_add(self._capabilities_changed)
+                    GLib.idle_add(self._sync_tray_menu)
             except Exception:
                 pass            # a page built for the family still works
             GLib.idle_add(self._banner.set_revealed, False)

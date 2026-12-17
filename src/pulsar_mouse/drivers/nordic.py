@@ -243,6 +243,12 @@ POLL_HZ_TO_VAL = {1000: 0x01, 500: 0x02, 250: 0x04, 125: 0x08,
                   2000: 0x10, 4000: 0x20, 8000: 0x40}
 POLL_VAL_TO_HZ = {v: k for k, v in POLL_HZ_TO_VAL.items()}
 
+# The "Pulsar 4K Wireless Receiver" goes past the 1 kHz the cable and the
+# other receiver carry.  The mouse stores one rate for whichever link it is
+# on, so the link decides what to offer.
+PID_4K_RECEIVER = 0xF509
+RATES_4K = [125, 250, 500, 1000, 2000, 4000]
+
 LED_EFFECT_STEADY  = 0x01
 LED_EFFECT_BREATHE = 0x02
 
@@ -454,13 +460,7 @@ class PulsarNordic(PulsarDevice):
         # and the protocol is too; the Xlite V3 is named here so its owners
         # aren't told they have an X2A (#30).
         name='Pulsar X2A Wireless / Xlite V3',
-        # F509 is in Fusion's own Cfg.ini beside the other two and has
-        # never been seen on a bus here (@f-o-o-g-s, #30).  Claimed anyway:
-        # the alternative is telling whoever has one that no supported mouse
-        # is plugged in, and the identity read says which model it is
-        # whatever the PID.  If it turns out to be the 4K link its owner will
-        # find polling rates missing from the list rather than anything
-        # written wrong.
+        # F509 is the 4K receiver: refine_capabilities() adds its rates.
         vid_pid_pairs=[(0x3554, 0xF507), (0x3554, 0xF508), (0x3554, 0xF509)],
         interface_num=1,
         report_size=17,
@@ -542,6 +542,7 @@ class PulsarNordic(PulsarDevice):
 
     def __init__(self):
         self._mid = None        # see _model_mid()
+        self._pid = None        # which link is open
         self._dev = None        # pyusb handle, only on the fallback path
         self._fd = None         # hidraw fd, the path this normally takes
         self._mem = {}
@@ -571,6 +572,7 @@ class PulsarNordic(PulsarDevice):
         # write here becomes the same SET_REPORT control transfer libusb was
         # sending by hand.
         path = self.find_hidraw()
+        self._pid = self._hidraw_pid(path) if path else None
         if not path:
             self._warn_libusb_fallback('no hidraw node for the config interface')
         else:
@@ -601,6 +603,7 @@ class PulsarNordic(PulsarDevice):
                               for v, p in caps.vid_pid_pairs)
             raise RuntimeError(f"{caps.name} not found ({pairs}). "
                                "Is the mouse plugged in?")
+        self._pid = dev.idProduct
         iface = caps.interface_num
         if dev.is_kernel_driver_active(iface):
             dev.detach_kernel_driver(iface)
@@ -953,6 +956,26 @@ class PulsarNordic(PulsarDevice):
 
     # ── Global settings ──────────────────────────────────────────────────
 
+    @staticmethod
+    def _hidraw_pid(path: str, root: str = '/sys/class/hidraw') -> Optional[int]:
+        try:
+            with open(os.path.join(root, os.path.basename(path),
+                                   'device', 'uevent')) as f:
+                for line in f:
+                    if line.startswith('HID_ID='):
+                        return int(line.rsplit(':', 1)[1], 16)
+        except (OSError, ValueError):
+            pass
+        return None
+
+    def _link_rates(self) -> list:
+        """The polling rates the open connection can carry."""
+        if self._pid == PID_4K_RECEIVER:
+            return RATES_4K
+        # The class's list, not the instance's: that one may still describe
+        # the link this mouse was on last.
+        return type(self).capabilities.polling_rates
+
     def get_stored_polling_rate(self, profile=None) -> int:
         """The rate held in the profile, whatever the link can carry.
 
@@ -966,12 +989,17 @@ class PulsarNordic(PulsarDevice):
         return POLL_VAL_TO_HZ.get(val, 1000)
 
     def get_polling_rate(self, profile=None) -> int:
-        return self.get_stored_polling_rate(profile)
+        # A rate stored for a faster link runs at this one's top speed.
+        return min(self.get_stored_polling_rate(profile),
+                   max(self._link_rates()))
 
     def set_polling_rate(self, hz: int, profile=None) -> None:
+        rates = self._link_rates()
         val = POLL_HZ_TO_VAL.get(hz)
-        if val is None:
-            raise ValueError(f"Polling rate must be one of {sorted(POLL_HZ_TO_VAL)}")
+        if val is None or hz not in rates:
+            raise ValueError(f"Polling rate must be one of {rates}")
+        if hz == max(rates) and self.get_stored_polling_rate(profile) > hz:
+            return      # already at this link's top; keep the faster rate
         self._tunable_profile(profile)
         self._write_value(ADDR_POLLING_RATE, val)
 
@@ -1185,10 +1213,11 @@ class PulsarNordic(PulsarDevice):
         are not there - get_button()/set_button() refuse them in any case,
         which is what protects the CLI and an import.
         """
+        rated = self._narrow_capabilities(polling_rates=self._link_rates())
         mid = self._model_mid()
         km = _model_km(mid)
         if km is None:
-            return False                    # it would not say
+            return rated                    # it would not say
         model = MODELS_BY_MID.get(mid)
         changes = {'name': model[0]} if model else {}
         if km == 10:
@@ -1198,7 +1227,7 @@ class PulsarNordic(PulsarDevice):
             changes['button_labels'] = {
                 n: l for n, l in (caps.button_labels or {}).items()
                 if n not in KM_RIGHT_FLANK}
-        return self._narrow_capabilities(**changes)
+        return self._narrow_capabilities(**changes) or rated
 
     def model_name(self):
         """What the MID says this mouse is, or None if it will not say."""

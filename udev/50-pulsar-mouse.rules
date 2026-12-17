@@ -70,7 +70,7 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="25a7", ATTRS{idProduct}=="fa7b", MODE="0660
 KERNEL=="hidraw*", ATTRS{idVendor}=="25a7", ATTRS{idProduct}=="fa7c", MODE="0660", TAG+="uaccess"
 
 # Pulsar Nordic chipset — 21 wireless models share these IDs; see
-# nordic.py's MODELS_BY_MID.  f509 is from Fusion's Cfg.ini, untested.
+# nordic.py's MODELS_BY_MID.  f509 is the 4K receiver (125-4000 Hz).
 SUBSYSTEM=="usb", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="f507", MODE="0660", TAG+="uaccess"
 SUBSYSTEM=="usb", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="f508", MODE="0660", TAG+="uaccess"
 SUBSYSTEM=="usb", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="f509", MODE="0660", TAG+="uaccess"
