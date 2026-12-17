@@ -64,6 +64,7 @@ class ConfigTests(unittest.TestCase):
             'low_battery_percent': 35,
             'low_battery_resident': True,
             'start_in_tray': False,
+            'tray_percent': False,
         })
 
     def test_a_command_keeps_only_flags_that_are_true(self):

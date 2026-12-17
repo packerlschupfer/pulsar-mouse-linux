@@ -70,6 +70,7 @@ from pulsar_mouse.config import (
 from pulsar_mouse.low_battery import (
     NOTIFICATION_IMAGE, latch_released, notification_hints,
     notification_timeout, should_notify, warning_body, warning_summary)
+from pulsar_mouse import tray_icon
 
 
 def _power_saving_supported(device) -> bool:
@@ -391,6 +392,7 @@ _SNI_XML = """
     <property name="Title"        type="s" access="read"/>
     <property name="Status"       type="s" access="read"/>
     <property name="IconName"     type="s" access="read"/>
+    <property name='IconPixmap' type='a(iiay)' access='read'/>
     <property name="IconThemePath" type="s" access="read"/>
     <property name="Menu"         type="o" access="read"/>
     <property name="ItemIsMenu"   type="b" access="read"/>
@@ -417,6 +419,7 @@ class _StatusNotifierItem:
     def __init__(self, app_id, icon_name, title):
         self._app_id    = app_id
         self._icon_name = icon_name
+        self._pixmaps   = []
         self._title     = title
         self._label     = ''
         self._tooltip_text = ''
@@ -454,6 +457,16 @@ class _StatusNotifierItem:
         if icon_name == self._icon_name:
             return
         self._icon_name = icon_name
+        if self._conn and self._obj_id:
+            self._conn.emit_signal(
+                None, '/StatusNotifierItem',
+                'org.kde.StatusNotifierItem', 'NewIcon', None)
+
+    def set_pixmaps(self, pixmaps):
+        """Raw icon pixels, shown in place of the named icon; [] to go back."""
+        if pixmaps == self._pixmaps:
+            return
+        self._pixmaps = pixmaps
         if self._conn and self._obj_id:
             self._conn.emit_signal(
                 None, '/StatusNotifierItem',
@@ -509,7 +522,9 @@ class _StatusNotifierItem:
             'Id':           GLib.Variant('s', self._app_id),
             'Title':        GLib.Variant('s', self._title),
             'Status':       GLib.Variant('s', 'Active'),
-            'IconName':     GLib.Variant('s', self._icon_name),
+            # Panels prefer a name over pixels, so no name while drawing.
+            'IconName':     GLib.Variant('s', '' if self._pixmaps else self._icon_name),
+            'IconPixmap':   GLib.Variant('a(iiay)', self._pixmaps),
             'IconThemePath':GLib.Variant('s', ''),
             'Menu':         GLib.Variant('o', self._MENU_PATH),
             'ItemIsMenu':   GLib.Variant('b', True),
@@ -676,6 +691,9 @@ class PulsarMouseApp(Adw.Application):
         sni = _StatusNotifierItem('pulsar-mouse', 'input-mouse', caps.name)
         sni.set_on_activate(lambda: self.activate())
         self._sni = sni
+        # The drawn percentage has its own colors for light and dark.
+        Adw.StyleManager.get_default().connect(
+            'notify::dark', lambda *_a: self._apply_tray_percent())
 
         server = Dbusmenu.Server.new(_StatusNotifierItem._MENU_PATH)
         server.set_root(self._build_tray_menu(device))
@@ -1155,6 +1173,10 @@ class PulsarMouseApp(Adw.Application):
         # state every reader of it already has to handle, since that is what
         # it looks like before the first poll.
         self._power_state = {}
+        # And the drawn percentage: the new half may have no battery at all.
+        if self._sni is not None:
+            self._sni.set_icon('input-mouse')
+            self._sni.set_pixmaps([])
         # The warning on screen names the mouse that left.  Close it, and
         # let the next mouse's own reading warn if that one is low too.
         self._forget_low_battery_warning()
@@ -1290,6 +1312,7 @@ class PulsarMouseApp(Adw.Application):
             # keep the generic mouse icon - no need to always show battery
             # level in the tray when nothing's actively happening with it.
             self._sni.set_icon(_battery_icon_name(pct, True) if charging else 'input-mouse')
+            self._apply_tray_percent()
         self._update_tray_tooltip()
         # A reading arriving - polled or pushed - is the mouse answering,
         # which is the one thing a window that read nothing is waiting for.
@@ -1339,6 +1362,20 @@ class PulsarMouseApp(Adw.Application):
             self._consider_low_battery(pct, charging)
         except Exception:
             pass
+
+    def _apply_tray_percent(self):
+        """Draw the percentage as the tray icon, when the setting is on."""
+        if self._sni is None:
+            return
+        settings = load_settings()
+        pwr = self._power_state
+        if not settings['tray_percent'] or 'battery_percent' not in pwr:
+            self._sni.set_pixmaps([])
+            return
+        self._sni.set_pixmaps(tray_icon.pixmaps(
+            pwr['battery_percent'], pwr['power_connected'],
+            settings['low_battery_percent'],
+            Adw.StyleManager.get_default().get_dark()))
 
     def _consider_low_battery(self, pct, charging):
         """Send, or withdraw, the host-side warning for this reading.
@@ -2822,6 +2859,13 @@ X-GNOME-Autostart-enabled=true
         if self._autostart_enabled():
             self._set_autostart(True)
 
+    def _on_tray_percent_toggled(self, row, _pspec):
+        save_settings({'tray_percent': row.get_active()})
+        # Redraw now rather than at the next battery reading.
+        app = self.get_application()
+        if app is not None:
+            app._apply_tray_percent()
+
     def _on_low_battery_setting_changed(self, _row, _pspec):
         notify = self._low_battery_notify_row.get_active()
         # The threshold and the resident switch only mean something once
@@ -2860,6 +2904,17 @@ X-GNOME-Autostart-enabled=true
         startup_group.add(self._start_in_tray_row)
         self._autostart_row.connect(
             'notify::active', self._on_autostart_row_toggled)
+
+        tray_group = Adw.PreferencesGroup()
+        tray_group.set_title('Tray Icon')
+        self._tray_percent_row = Adw.SwitchRow()
+        self._tray_percent_row.set_title('Battery Percentage in Tray')
+        self._tray_percent_row.set_subtitle(
+            'Show the number in place of the mouse icon')
+        self._tray_percent_row.set_active(settings['tray_percent'])
+        self._tray_percent_row.connect(
+            'notify::active', self._on_tray_percent_toggled)
+        tray_group.add(self._tray_percent_row)
 
         battery_group = Adw.PreferencesGroup()
         battery_group.set_title('Low Battery')
@@ -2925,7 +2980,7 @@ X-GNOME-Autostart-enabled=true
         import_row.connect('activated', self._on_import_clicked)
         io_group.add(import_row)
 
-        return self._wrap_page(startup_group, battery_group, diagnostics_group, io_group)
+        return self._wrap_page(startup_group, tray_group, battery_group, diagnostics_group, io_group)
 
     def _build_power_page(self):
         device = self._device
