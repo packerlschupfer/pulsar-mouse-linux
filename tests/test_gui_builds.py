@@ -183,7 +183,12 @@ class WindowBuildTests(unittest.TestCase):
     def test_help_lists_the_option_and_an_unknown_one_still_fails(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         env = os.environ.copy()
-        env['PYTHONPATH'] = os.path.join(root, 'src')
+        # Prepend: replacing it drops whatever already put pygobject on the
+        # path, which on NixOS is PYTHONPATH itself, so the child could not
+        # import gi and this test failed there and nowhere else (@keasbeexd).
+        env['PYTHONPATH'] = os.pathsep.join(
+            [os.path.join(root, 'src')]
+            + ([env['PYTHONPATH']] if env.get('PYTHONPATH') else []))
         cmd = [sys.executable, '-m', 'pulsar_mouse.gui']
         help_proc = subprocess.run(
             cmd + ['--help'], capture_output=True, text=True,
