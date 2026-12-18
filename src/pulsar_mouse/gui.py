@@ -439,10 +439,23 @@ class _StatusNotifierItem:
         svc = f'org.kde.StatusNotifierItem-{os.getpid()}-1'
         Gio.bus_own_name_on_connection(
             self._conn, svc, Gio.BusNameOwnerFlags.NONE, None, None)
+        # A watcher forgets every item when it goes away, and the shell or
+        # bar that runs it restarts without the app knowing (a rebuild, a
+        # crash, a theme reload).  The app would then run on with no tray
+        # icon until it was started again.  Watching the name registers now
+        # if the watcher is up, and again each time it comes back - and also
+        # when it was not up yet at start, which used to be lost for good.
+        self._svc = svc
+        Gio.bus_watch_name_on_connection(
+            self._conn, 'org.kde.StatusNotifierWatcher',
+            Gio.BusNameWatcherFlags.NONE,
+            lambda *_a: self._register(), None)
+
+    def _register(self):
         self._conn.call(
             'org.kde.StatusNotifierWatcher', '/StatusNotifierWatcher',
             'org.kde.StatusNotifierWatcher', 'RegisterStatusNotifierItem',
-            GLib.Variant('(s)', (svc,)), None,
+            GLib.Variant('(s)', (self._svc,)), None,
             Gio.DBusCallFlags.NONE, -1, None, None, None)
 
     def set_label(self, label, guide=''):

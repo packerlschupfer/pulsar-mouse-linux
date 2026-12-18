@@ -521,6 +521,40 @@ class TrayTitleTests(unittest.TestCase):
         tip = sni._on_get_prop(None, None, None, None, 'ToolTip').unpack()
         self.assertEqual(tip[2], 'Pulsar X3 LHD CrazyLight Medium Wireless')
 
+    def test_the_tray_registers_again_each_time_the_watcher_comes_back(self):
+        # A restarted shell starts a new StatusNotifierWatcher that knows
+        # no items; the app has to say it is there again, every time.
+        class Conn:
+            def __init__(self):
+                self.calls = []
+
+            def register_object(self, *_a):
+                return 1
+
+            def call(self, _dest, _path, _iface, method, args, *_rest):
+                self.calls.append((method, args.unpack()))
+
+        watches = []
+        real = (gui.Gio.bus_own_name_on_connection,
+                gui.Gio.bus_watch_name_on_connection)
+        gui.Gio.bus_own_name_on_connection = lambda *_a: 1
+        gui.Gio.bus_watch_name_on_connection = (
+            lambda _conn, name, _flags, appeared, vanished:
+            watches.append((name, appeared)) or 1)
+        try:
+            sni, conn = self.sni(), Conn()
+            sni.start(conn)
+        finally:
+            (gui.Gio.bus_own_name_on_connection,
+             gui.Gio.bus_watch_name_on_connection) = real
+        self.assertEqual([w[0] for w in watches],
+                         ['org.kde.StatusNotifierWatcher'])
+        appeared = watches[0][1]
+        appeared(conn, 'org.kde.StatusNotifierWatcher', ':1.1')
+        appeared(conn, 'org.kde.StatusNotifierWatcher', ':1.2')
+        svc = f'org.kde.StatusNotifierItem-{os.getpid()}-1'
+        self.assertEqual(conn.calls, [('RegisterStatusNotifierItem', (svc,))] * 2)
+
     def test_a_rename_reaches_the_tray(self):
         app = self._app_that_does_not_run()
         sni = self.sni()
