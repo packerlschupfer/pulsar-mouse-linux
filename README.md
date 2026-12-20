@@ -107,6 +107,12 @@ sudo dpkg -i pulsar-mouse-linux_*.deb
 
 # Fedora
 sudo dnf install ./pulsar-mouse-linux-*.noarch.rpm
+
+# openSUSE - installs, but zypper does not act on Recommends, so the GUI's
+# typelibs have to be named.  The CLI needs none of them.
+sudo zypper install ./pulsar-mouse-linux-*.noarch.rpm
+sudo zypper install python3-gobject typelib-1_0-Gtk-4_0 \
+                    typelib-1_0-Adw-1 typelib-1_0-Dbusmenu-0_4
 ```
 
 ### Option 2: AppImage (any distro, no install)
